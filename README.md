@@ -25,6 +25,10 @@ Needs `cloudflared` on the machine that makes the code (`brew install cloudflare
 
 `GET /api/plugins/signal/status` answers the same as `oracle_signal_status`.
 
+**Studio page `/signal`** (menu: Workspace → Signal): door state, *Make a pairing code*, join a code, the paired
+oracles (what each offers, unpair), and *Ask all*: one search to every paired oracle, hits tagged by oracle.
+Routes behind it: `POST /api/plugins/signal/pair`, `POST …/unpair`, `GET …/peers/:peer/tools`, `POST …/fed`.
+
 ## After pairing
 
 - Each side sends its own `/mcp` URL inside the sealed hello (config `mcpUrl`, a tailnet name, never `localhost`).
@@ -58,7 +62,7 @@ Needs `cloudflared` on the machine that makes the code (`brew install cloudflare
 ## Development
 
 ```
-ARRA_DIR=../arra-oracle-v3 bun test --isolate tests/   # 46 tests: pairing, crypto, loader contract, peers, MCP client, fan-out
+ARRA_DIR=../arra-oracle-v3 bun test --isolate tests/   # 47 tests: pairing, crypto, loader contract, peers, MCP client, fan-out
 bun scripts/live-tunnel-proof.ts                        # one real pairing through a quick tunnel (opens a public URL ~10 s)
 ```
 

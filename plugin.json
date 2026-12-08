@@ -1,6 +1,6 @@
 {
   "name": "signal",
-  "version": "26.12.8-alpha.1830",
+  "version": "26.12.8-alpha.1833",
   "description": "Pairing for oracles outside the tailnet: a signal server and a Cloudflare quick tunnel that exist only while a pairing code is waiting, then close. The pairing words never leave the two oracles.",
   "entry": "./index.ts",
   "tier": "extra",
@@ -12,9 +12,22 @@
       "settings"
     ]
   },
-  "pages": [],
+  "pages": [
+    {
+      "path": "/signal",
+      "mjs": "signal.mjs",
+      "kind": "dom"
+    }
+  ],
   "ui": [],
-  "menu": [],
+  "menu": [
+    {
+      "section": "workspace",
+      "label": "Signal",
+      "path": "/signal",
+      "order": 45
+    }
+  ],
   "mcpTools": [
     {
       "name": "oracle_pair",
@@ -158,6 +171,34 @@
         "GET"
       ],
       "handler": "status"
+    },
+    {
+      "path": "/api/plugins/signal/pair",
+      "methods": [
+        "POST"
+      ],
+      "handler": "pairTool"
+    },
+    {
+      "path": "/api/plugins/signal/unpair",
+      "methods": [
+        "POST"
+      ],
+      "handler": "unpairTool"
+    },
+    {
+      "path": "/api/plugins/signal/peers/:peer/tools",
+      "methods": [
+        "GET"
+      ],
+      "handler": "peerToolsRoute"
+    },
+    {
+      "path": "/api/plugins/signal/fed",
+      "methods": [
+        "POST"
+      ],
+      "handler": "fedCallTool"
     }
   ],
   "configSchema": {

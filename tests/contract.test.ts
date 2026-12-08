@@ -32,7 +32,7 @@ describe('the loader accepts the plugin', () => {
     expect(found).not.toBeNull();
     expect(found.def.name).toBe(manifest.name);
     expect(Object.keys(found.def.config)).toEqual(Object.keys(manifest.configSchema.properties));
-    expect([...found.def.provides].sort()).toEqual(['api', 'mcp']);
+    expect([...found.def.provides].sort()).toEqual(['api', 'mcp', 'menu', 'page']);
   });
 });
 

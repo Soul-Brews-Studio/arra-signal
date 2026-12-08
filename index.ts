@@ -9,6 +9,7 @@ import { fanOut, mergeSearch } from './src/fed.ts';
 export interface HandlerContext {
   source: string;
   body?: Record<string, unknown>;
+  params?: Record<string, string>;
   config?: { name?: string; tunnel?: boolean; port?: number; mcpUrl?: string };
   host?: {
     audit?: { write(e: { what: unknown }): Promise<unknown> | unknown };
@@ -124,6 +125,9 @@ export async function fedCallTool(ctx: HandlerContext) {
   if (iface === 'arra.search/1') return { interface: iface, asked: peers.length, hits: mergeSearch(ok), skipped };
   return { interface: iface, asked: peers.length, answers: ok.map((a) => ({ peer: a.peer, text: a.text })), skipped };
 }
+
+/** GET /api/plugins/signal/peers/:peer/tools (the Signal page) */
+export const peerToolsRoute = (ctx: HandlerContext) => peerToolsTool({ ...ctx, body: { peer: ctx.params?.peer } });
 
 /** The loader calls destroy on unload: never leave cloudflared running. */
 export async function destroy() {

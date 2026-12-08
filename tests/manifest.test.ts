@@ -30,10 +30,10 @@ describe('plugin.json shape', () => {
     }
   });
 
-  test('every page is reached from a menu item at the same path, and pages mount at /map?view=<x> today', () => {
+  test('every page is reached from a menu item at the same path, at a plain /<name> path (a workspace page, like /schedule; /map?view= is for memory views)', () => {
     const menuPaths = manifest.menu.map((m: any) => m.path);
     for (const p of manifest.pages) {
-      expect(p.path).toMatch(/^\/map\?view=[a-z0-9-]+$/);
+      expect(p.path).toMatch(/^\/[a-z0-9-]+$/);
       expect(menuPaths).toContain(p.path);
     }
     for (const m of manifest.menu) expect(['overview', 'search', 'memory', 'workspace', 'history', 'hub', 'settings']).toContain(m.section);
