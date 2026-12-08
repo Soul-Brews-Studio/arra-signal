@@ -18,6 +18,23 @@ test('the hello carries each side\'s MCP URL, and onChange fires added then remo
   expect(seen).toEqual(['added:neo', 'removed:neo']);
 });
 
+test('a second pairing under a taken name replaces the first: old token revoked, new one registered', async () => {
+  const seen: string[] = [];
+  const m5 = new Door({ name: 'm5', tunnel: false, port: 0, onChange: (p, k) => seen.push(`${k}:${p.name}:${p.ourToken.slice(0, 6)}`) });
+  const white1 = new Door({ name: 'white', tunnel: false, port: 0 });
+  await white1.join((await m5.create()).code, null);
+  await Bun.sleep(100);
+  const first = m5.peers.get('white')!.ourToken;
+  const white2 = new Door({ name: 'white', tunnel: false, port: 0 });
+  const again = await white2.join((await m5.create()).code, null);
+  await Bun.sleep(100);
+  const now = m5.peers.get('white')!;
+  expect(now.ourToken).not.toBe(first);
+  expect(again.theirToken).toBe(now.ourToken); // what white presents is what m5 accepts
+  expect(seen).toEqual([`added:white:${first.slice(0, 6)}`, `removed:white:${first.slice(0, 6)}`, `added:white:${now.ourToken.slice(0, 6)}`]);
+  m5.unpair('white');
+});
+
 /** A stand-in for arra's /mcp: checks the bearer token, answers initialize, tools/list (as SSE) and tools/call (as JSON). */
 function stubMcp(token: string) {
   const calls: Array<{ method: string; auth: string | null }> = [];
