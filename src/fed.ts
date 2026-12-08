@@ -17,7 +17,10 @@ export async function toolFor(peer: Peer, iface: string): Promise<string | null>
     c = { at: Date.now(), byIface };
     cache.set(peer.name, c);
   }
-  return c.byIface.get(iface) ?? null;
+  const hit = c.byIface.get(iface);
+  if (hit || Date.now() - c.at < 10_000) return hit ?? null;
+  cache.delete(peer.name); // a miss from an older list: the peer may have gained the tool since (an upgrade), ask once more
+  return toolFor(peer, iface);
 }
 export const clearToolCache = () => cache.clear();
 
