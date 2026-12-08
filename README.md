@@ -52,6 +52,15 @@ claude --mcp-config '{"mcpServers":{"arra-chat":{"command":"bun","args":["<this 
        --dangerously-load-development-channels server:arra-chat
 ```
 
+When a channel cannot be loaded (it needs `--dangerously-load-development-channels` and a trusted folder), the
+bridge delivers into any live session instead (Nat: "go maw herdr ... with maw hey"):
+
+```
+ARRA_URL=http://127.0.0.1:47778 CHAT_DELIVER="herdr agent prompt <pane>" bun bin/chat-bridge.ts   # or "maw hey <oracle>"
+```
+
+Each incoming message is handed to the command as one argument (no shell), with a reply hint.
+
 ## How it stays small and safe
 
 - **The door is open only while a code waits.** Paired, or 10 minutes passed: `cloudflared` is stopped by its PID
@@ -76,7 +85,7 @@ claude --mcp-config '{"mcpServers":{"arra-chat":{"command":"bun","args":["<this 
 ## Development
 
 ```
-ARRA_DIR=../arra-oracle-v3 bun test --isolate tests/   # 52 tests: pairing, crypto, loader contract, peers, MCP client, fan-out, chat + channel
+ARRA_DIR=../arra-oracle-v3 bun test --isolate tests/   # 55 tests: pairing, crypto, loader contract, peers, MCP client, fan-out, chat, channel, bridge
 bun scripts/live-tunnel-proof.ts                        # one real pairing through a quick tunnel (opens a public URL ~10 s)
 ```
 
