@@ -9,6 +9,8 @@ import { openTunnel, type Tunnel } from './tunnel.ts';
 export interface Peer { name: string; theirToken: string; ourToken: string; pairedAt: number; expiresAt: number | null; via: string; mcp?: string }
 export interface DoorOptions {
   name: string; tunnel: boolean; port?: number;
+  /** where the signal server listens and what the code names when tunnel is false (a tailnet name); default 127.0.0.1 */
+  host?: string;
   /** this oracle's own /mcp URL, sent sealed in the hello so the peer can call back (tailnet name or LAN) */
   mcpUrl?: string;
   audit?: (what: string, detail: Record<string, unknown>) => void;
@@ -40,7 +42,7 @@ export class Door {
   /** Host side: open the door, make a code, wait in the room. Resolves at once with the code; pairing finishes later. */
   async create(): Promise<{ code: string; expires_at: number }> {
     if (!this.server) {
-      this.server = startSignal(this.opts.port ?? 47870);
+      this.server = startSignal(this.opts.port ?? 47870, this.opts.host ?? '127.0.0.1');
       if (this.opts.tunnel) this.tunnel = await openTunnel(this.server.url);
       this.opts.audit?.('door.open', { url: this.tunnel?.url ?? this.server.url, tunnel_pid: this.tunnel?.pid ?? null });
     }
@@ -74,7 +76,8 @@ export class Door {
   }
 
   private async connect(host: string, words: string): Promise<WebSocket> {
-    const scheme = host.startsWith('127.0.0.1') || host.startsWith('localhost') ? 'ws' : 'wss';
+    // a quick tunnel is https on 443 (no port in the code); our own signal server is plain ws on its port
+    const scheme = /:\d+$/.test(host) ? 'ws' : 'wss';
     const ws = new WebSocket(`${scheme}://${host}/join/${await roomOf(words)}`);
     await new Promise<void>((ok, fail) => { ws.onopen = () => ok(); ws.onerror = () => fail(new Error(`cannot reach ${host}`)); });
     return ws;

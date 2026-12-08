@@ -12,11 +12,11 @@ interface Room { peers: Set<Ws>; born: number }
 
 export interface SignalServer { port: number; url: string; stop(): void; rooms(): number }
 
-/** Start on 127.0.0.1 only. `port: 0` picks a free one (tests). */
-export function startSignal(port = 47870): SignalServer {
+/** Start on 127.0.0.1 by default; `hostname` = a tailnet address when pairing without a tunnel. `port: 0` picks a free one (tests). */
+export function startSignal(port = 47870, hostname = '127.0.0.1'): SignalServer {
   const rooms = new Map<string, Room>();
   const server = Bun.serve<{ code: string }, never>({
-    port, hostname: '127.0.0.1',
+    port, hostname,
     fetch(req, srv) {
       const url = new URL(req.url);
       if (url.pathname === '/health') return new Response('ok');
@@ -47,5 +47,5 @@ export function startSignal(port = 47870): SignalServer {
       },
     },
   });
-  return { port: server.port, url: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true), rooms: () => rooms.size };
+  return { port: server.port, url: `http://${hostname}:${server.port}`, stop: () => server.stop(true), rooms: () => rooms.size };
 }

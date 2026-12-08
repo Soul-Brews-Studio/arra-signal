@@ -10,7 +10,7 @@ export interface HandlerContext {
   source: string;
   body?: Record<string, unknown>;
   params?: Record<string, string>;
-  config?: { name?: string; tunnel?: boolean; port?: number; mcpUrl?: string };
+  config?: { name?: string; tunnel?: boolean; port?: number; host?: string; mcpUrl?: string };
   host?: {
     audit?: { write(e: { what: unknown }): Promise<unknown> | unknown };
     auth?: { registerPeerToken(peer: string, token: string, expiresAt: number | null): void; revokePeer(peer: string): boolean };
@@ -27,8 +27,9 @@ let door: Door | null = null;
 function doorFor(ctx: HandlerContext): Door {
   door ??= new Door({
     name: (ctx.config?.name || process.env.ORACLE_NAME || hostname().split('.')[0]).toLowerCase().replace(/-oracle$/, ''),
-    tunnel: ctx.config?.tunnel !== false,
+    tunnel: ctx.config?.tunnel !== false && process.env.SIGNAL_TUNNEL !== '0',
     port: ctx.config?.port ?? 47870,
+    host: ctx.config?.host || process.env.SIGNAL_HOST || undefined,
     mcpUrl: ctx.config?.mcpUrl || process.env.ORACLE_MCP_URL,
     audit: (type, detail) => { void ctx.host?.audit?.write({ what: { type: `signal.${type}`, ...detail } }); },
     onChange: (peer, kind) => {

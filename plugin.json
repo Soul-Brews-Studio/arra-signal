@@ -1,6 +1,6 @@
 {
   "name": "signal",
-  "version": "26.12.8-alpha.1833",
+  "version": "26.12.8-alpha.1858",
   "description": "Pairing for oracles outside the tailnet: a signal server and a Cloudflare quick tunnel that exist only while a pairing code is waiting, then close. The pairing words never leave the two oracles.",
   "entry": "./index.ts",
   "tier": "extra",
@@ -219,6 +219,10 @@
       "mcpUrl": {
         "type": "string",
         "description": "this oracle's own /mcp URL, sent sealed to the peer when pairing so it can call back (tailnet name, never localhost)"
+      },
+      "host": {
+        "type": "string",
+        "description": "with tunnel false: where the signal server listens and what the code names (a tailnet name or address); default 127.0.0.1"
       }
     }
   },
