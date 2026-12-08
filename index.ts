@@ -4,12 +4,14 @@
 import { hostname } from 'node:os';
 import { Door, parseFor, type Peer } from './src/pair.ts';
 import { peerCall, peerTools } from './src/mcp-client.ts';
-import { fanOut, mergeSearch } from './src/fed.ts';
+import { fanOut, mergeSearch, toolFor } from './src/fed.ts';
+import { Inbox } from './src/chat.ts';
 
 export interface HandlerContext {
   source: string;
   body?: Record<string, unknown>;
   params?: Record<string, string>;
+  query?: Record<string, string>;
   config?: { name?: string; tunnel?: boolean; port?: number; host?: string; mcpUrl?: string };
   host?: {
     audit?: { write(e: { what: unknown }): Promise<unknown> | unknown };
@@ -125,6 +127,40 @@ export async function fedCallTool(ctx: HandlerContext) {
   const ok = answers.filter((a) => a.ok);
   if (iface === 'arra.search/1') return { interface: iface, asked: peers.length, hits: mergeSearch(ok), skipped };
   return { interface: iface, asked: peers.length, answers: ok.map((a) => ({ peer: a.peer, text: a.text })), skipped };
+}
+
+let inbox: Inbox | null = null;
+const inboxFor = (ctx: HandlerContext) => (inbox ??= new Inbox(ctx.host?.settings));
+
+/** MCP oracle_chat_receive (implements arra.chat/1, the one chat tool peers may call). arra sets `from` to the paired
+ * peer's name (src/mcp/peer-policy.ts in arra), so a peer cannot write as someone else; a local call says `local`. */
+export function chatReceiveTool(ctx: HandlerContext) {
+  const b = ctx.body ?? {};
+  try {
+    const msg = inboxFor(ctx).add('in', typeof b.from === 'string' && b.from ? b.from : 'local', String(b.text ?? ''), b.thread as string | undefined);
+    void ctx.host?.audit?.write({ what: { type: 'signal.chat.in', peer: msg.peer, id: msg.id, chars: msg.text.length } });
+    return { delivered: true, id: msg.id };
+  } catch (err) { return { ok: false, status: 400, error: (err as Error).message }; }
+}
+
+/** MCP oracle_chat_send {peer, text, thread?}: into the paired oracle's session, through its arra.chat/1 tool. */
+export async function chatSendTool(ctx: HandlerContext) {
+  const b = ctx.body ?? {};
+  try {
+    const peer = peerFor(ctx, String(b.peer ?? ''));
+    const tool = await toolFor(peer, 'arra.chat/1');
+    if (!tool) throw new Error(`${peer.name} does not take chat (no tool implements arra.chat/1)`);
+    const r = await peerCall(peer.mcp!, peer.theirToken, tool, { text: String(b.text ?? ''), ...(b.thread ? { thread: String(b.thread) } : {}) });
+    if (r.isError) throw new Error(r.text || 'the peer refused the message');
+    const msg = inboxFor(ctx).add('out', peer.name, String(b.text ?? ''), b.thread as string | undefined);
+    return { sent: true, peer: peer.name, id: msg.id, their: JSON.parse(r.text || '{}') };
+  } catch (err) { return { ok: false, status: 400, error: (err as Error).message }; }
+}
+
+/** GET /api/plugins/signal/chat?after=<id>: the inbox, oldest first (the channel server polls this). */
+export function chatListRoute(ctx: HandlerContext) {
+  const box = inboxFor(ctx);
+  return { messages: box.after(ctx.query?.after ?? null), last: box.lastId() };
 }
 
 /** GET /api/plugins/signal/peers/:peer/tools (the Signal page) */

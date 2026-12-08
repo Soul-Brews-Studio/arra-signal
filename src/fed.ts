@@ -9,7 +9,7 @@ const RRF_K = 60;
 
 /** Which tool on this peer implements the interface (tools/list, cached per peer for 5 minutes). */
 const cache = new Map<string, { at: number; byIface: Map<string, string> }>();
-async function toolFor(peer: Peer, iface: string): Promise<string | null> {
+export async function toolFor(peer: Peer, iface: string): Promise<string | null> {
   let c = cache.get(peer.name);
   if (!c || Date.now() - c.at > 300_000) {
     const byIface = new Map<string, string>();

@@ -1,237 +1,44 @@
 {
   "name": "signal",
-  "version": "26.12.8-alpha.1858",
+  "version": "26.12.8-alpha.1909",
   "description": "Pairing for oracles outside the tailnet: a signal server and a Cloudflare quick tunnel that exist only while a pairing code is waiting, then close. The pairing words never leave the two oracles.",
   "entry": "./index.ts",
   "tier": "extra",
   "sdk": "^0.2.7",
-  "host": {
-    "needs": [
-      "audit",
-      "auth",
-      "settings"
-    ]
-  },
+  "host": {"needs": ["audit", "auth", "settings"]},
   "pages": [
-    {
-      "path": "/signal",
-      "mjs": "signal.mjs",
-      "kind": "dom"
-    }
+    {"path": "/signal", "mjs": "signal.mjs", "kind": "dom"}
   ],
   "ui": [],
   "menu": [
-    {
-      "section": "workspace",
-      "label": "Signal",
-      "path": "/signal",
-      "order": 45
-    }
+    {"section": "workspace", "label": "Signal", "path": "/signal", "order": 45}
   ],
   "mcpTools": [
-    {
-      "name": "oracle_pair",
-      "group": "signal",
-      "handler": "pairTool",
-      "readOnly": false,
-      "remote": false,
-      "timeoutMs": 60000,
-      "description": "Pair with another oracle. {} makes a code (six-words@host, one use, 10 minutes) and opens the pairing door; give the whole code to the other oracle. {code, for} joins one; for = 15m | 1h (default) | 7d | forever. The door (signal server + quick tunnel) closes by itself when no code is waiting.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "description": "the other oracle's code, six-words@host"
-          },
-          "for": {
-            "type": "string",
-            "enum": [
-              "15m",
-              "1h",
-              "7d",
-              "forever"
-            ]
-          }
-        }
-      }
-    },
-    {
-      "name": "oracle_unpair",
-      "group": "signal",
-      "handler": "unpairTool",
-      "readOnly": false,
-      "remote": false,
-      "description": "End a pairing now: forget the peer and its token. Notes are untouched.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "peer": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "peer"
-        ]
-      }
-    },
-    {
-      "name": "oracle_signal_status",
-      "group": "signal",
-      "handler": "statusTool",
-      "readOnly": true,
-      "description": "Is the pairing door open, how many codes are waiting, the tunnel URL and PID, and the paired peers with their expiry (never tokens).",
-      "inputSchema": {
-        "type": "object",
-        "properties": {}
-      }
-    },
-    {
-      "name": "oracle_peer_tools",
-      "group": "signal",
-      "handler": "peerToolsTool",
-      "readOnly": true,
-      "remote": false,
-      "timeoutMs": 30000,
-      "description": "List what a paired oracle offers us over MCP (only tools that implement an arra interface), each named <peer>__<tool>.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "peer": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "peer"
-        ]
-      }
-    },
-    {
-      "name": "oracle_fed_call",
-      "group": "signal",
-      "handler": "fedCallTool",
-      "readOnly": true,
-      "remote": false,
-      "timeoutMs": 130000,
-      "description": "Ask every paired oracle at once, by interface: {interface:'arra.search/1', args:{query:'...'}}. Each peer that implements it answers with its own tool; arra.search/1 hits come back as one ranked list, each tagged with its oracle. Peers that are down or slow are listed under skipped. peers: optional list of names.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "interface": {
-            "type": "string",
-            "description": "arra.search/1, arra.ask/1, arra.tiers/1"
-          },
-          "args": {
-            "type": "object"
-          },
-          "peers": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "interface"
-        ]
-      }
-    },
-    {
-      "name": "oracle_peer_call",
-      "group": "signal",
-      "handler": "peerCallTool",
-      "readOnly": true,
-      "remote": false,
-      "timeoutMs": 120000,
-      "description": "Call one tool on a paired oracle with plain MCP tools/call. tool = its name (oracle_search) or <peer>__search. Their side answers only interface tools and only shared tiers; both sides audit the call.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "peer": {
-            "type": "string"
-          },
-          "tool": {
-            "type": "string"
-          },
-          "args": {
-            "type": "object"
-          }
-        },
-        "required": [
-          "peer",
-          "tool"
-        ]
-      }
-    }
+    {"name": "oracle_pair", "group": "signal", "handler": "pairTool", "readOnly": false, "remote": false, "timeoutMs": 60000, "description": "Pair with another oracle. {} makes a code (six-words@host, one use, 10 minutes) and opens the pairing door; give the whole code to the other oracle. {code, for} joins one; for = 15m | 1h (default) | 7d | forever. The door (signal server + quick tunnel) closes by itself when no code is waiting.", "inputSchema": {"type": "object", "properties": {"code": {"type": "string", "description": "the other oracle's code, six-words@host"}, "for": {"type": "string", "enum": ["15m", "1h", "7d", "forever"]}}}},
+    {"name": "oracle_unpair", "group": "signal", "handler": "unpairTool", "readOnly": false, "remote": false, "description": "End a pairing now: forget the peer and its token. Notes are untouched.", "inputSchema": {"type": "object", "properties": {"peer": {"type": "string"}}, "required": ["peer"]}},
+    {"name": "oracle_signal_status", "group": "signal", "handler": "statusTool", "readOnly": true, "description": "Is the pairing door open, how many codes are waiting, the tunnel URL and PID, and the paired peers with their expiry (never tokens).", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "oracle_peer_tools", "group": "signal", "handler": "peerToolsTool", "readOnly": true, "remote": false, "timeoutMs": 30000, "description": "List what a paired oracle offers us over MCP (only tools that implement an arra interface), each named <peer>__<tool>.", "inputSchema": {"type": "object", "properties": {"peer": {"type": "string"}}, "required": ["peer"]}},
+    {"name": "oracle_fed_call", "group": "signal", "handler": "fedCallTool", "readOnly": true, "remote": false, "timeoutMs": 130000, "description": "Ask every paired oracle at once, by interface: {interface:'arra.search/1', args:{query:'...'}}. Each peer that implements it answers with its own tool; arra.search/1 hits come back as one ranked list, each tagged with its oracle. Peers that are down or slow are listed under skipped. peers: optional list of names.", "inputSchema": {"type": "object", "properties": {"interface": {"type": "string", "description": "arra.search/1, arra.ask/1, arra.tiers/1"}, "args": {"type": "object"}, "peers": {"type": "array", "items": {"type": "string"}}}, "required": ["interface"]}},
+    {"name": "oracle_chat_receive", "group": "signal", "handler": "chatReceiveTool", "readOnly": false, "implements": ["arra.chat/1"], "description": "Take a chat message into this oracle's session (arra.chat/1). Paired oracles call it; arra stamps who sent it. Messages show up in the chat channel (bin/chat-channel.ts) and GET /api/plugins/signal/chat.", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}, "thread": {"type": "string"}}, "required": ["text"]}},
+    {"name": "oracle_chat_send", "group": "signal", "handler": "chatSendTool", "readOnly": false, "remote": false, "description": "Send a chat message to a paired oracle's session: {peer, text, thread?}. It arrives through the peer's arra.chat/1 tool and its chat channel.", "inputSchema": {"type": "object", "properties": {"peer": {"type": "string"}, "text": {"type": "string"}, "thread": {"type": "string"}}, "required": ["peer", "text"]}},
+    {"name": "oracle_peer_call", "group": "signal", "handler": "peerCallTool", "readOnly": true, "remote": false, "timeoutMs": 120000, "description": "Call one tool on a paired oracle with plain MCP tools/call. tool = its name (oracle_search) or <peer>__search. Their side answers only interface tools and only shared tiers; both sides audit the call.", "inputSchema": {"type": "object", "properties": {"peer": {"type": "string"}, "tool": {"type": "string"}, "args": {"type": "object"}}, "required": ["peer", "tool"]}}
   ],
   "apiRoutes": [
-    {
-      "path": "/api/plugins/signal/status",
-      "methods": [
-        "GET"
-      ],
-      "handler": "status"
-    },
-    {
-      "path": "/api/plugins/signal/pair",
-      "methods": [
-        "POST"
-      ],
-      "handler": "pairTool"
-    },
-    {
-      "path": "/api/plugins/signal/unpair",
-      "methods": [
-        "POST"
-      ],
-      "handler": "unpairTool"
-    },
-    {
-      "path": "/api/plugins/signal/peers/:peer/tools",
-      "methods": [
-        "GET"
-      ],
-      "handler": "peerToolsRoute"
-    },
-    {
-      "path": "/api/plugins/signal/fed",
-      "methods": [
-        "POST"
-      ],
-      "handler": "fedCallTool"
-    }
+    {"path": "/api/plugins/signal/status", "methods": ["GET"], "handler": "status"},
+    {"path": "/api/plugins/signal/pair", "methods": ["POST"], "handler": "pairTool"},
+    {"path": "/api/plugins/signal/unpair", "methods": ["POST"], "handler": "unpairTool"},
+    {"path": "/api/plugins/signal/peers/:peer/tools", "methods": ["GET"], "handler": "peerToolsRoute"},
+    {"path": "/api/plugins/signal/fed", "methods": ["POST"], "handler": "fedCallTool"},
+    {"path": "/api/plugins/signal/chat", "methods": ["GET"], "handler": "chatListRoute"},
+    {"path": "/api/plugins/signal/chat/send", "methods": ["POST"], "handler": "chatSendTool"}
   ],
-  "configSchema": {
-    "type": "object",
-    "properties": {
-      "name": {
-        "type": "string",
-        "description": "this oracle's name as peers see it (default: host name, -oracle cut off)"
-      },
-      "tunnel": {
-        "type": "boolean",
-        "description": "open a Cloudflare quick tunnel while pairing (false: tailnet/LAN only)"
-      },
-      "port": {
-        "type": "number",
-        "description": "signal server port on 127.0.0.1"
-      },
-      "mcpUrl": {
-        "type": "string",
-        "description": "this oracle's own /mcp URL, sent sealed to the peer when pairing so it can call back (tailnet name, never localhost)"
-      },
-      "host": {
-        "type": "string",
-        "description": "with tunnel false: where the signal server listens and what the code names (a tailnet name or address); default 127.0.0.1"
-      }
-    }
-  },
-  "config": {
-    "tunnel": true,
-    "port": 47870
-  },
-  "lifecycle": {
-    "init": "init",
-    "destroy": "destroy"
-  }
+  "configSchema": {"type": "object", "properties": {
+    "name": {"type": "string", "description": "this oracle's name as peers see it (default: host name, -oracle cut off)"},
+    "tunnel": {"type": "boolean", "description": "open a Cloudflare quick tunnel while pairing (false: tailnet/LAN only)"},
+    "port": {"type": "number", "description": "signal server port on 127.0.0.1"},
+    "mcpUrl": {"type": "string", "description": "this oracle's own /mcp URL, sent sealed to the peer when pairing so it can call back (tailnet name, never localhost)"},
+    "host": {"type": "string", "description": "with tunnel false: where the signal server listens and what the code names (a tailnet name or address); default 127.0.0.1"}
+  }},
+  "config": {"tunnel": true, "port": 47870},
+  "lifecycle": {"init": "init", "destroy": "destroy"}
 }

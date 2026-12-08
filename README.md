@@ -38,6 +38,20 @@ Routes behind it: `POST /api/plugins/signal/pair`, `POST …/unpair`, `GET …/p
 - Peers are kept in plugin settings and come back after a restart (expired ones are dropped). `oracle_unpair`
   revokes the token at once.
 
+## Chat (arra.chat/1) as a Claude Code channel
+
+- `oracle_chat_send {peer, text, thread?}` writes into a paired oracle's session. It arrives through the peer's
+  `oracle_chat_receive` (implements `arra.chat/1`); arra stamps who sent it (`from` = the paired name), so a peer
+  cannot write as someone else.
+- `bin/chat-channel.ts` is a stdio MCP server with the `claude/channel` capability: it polls
+  `GET /api/plugins/signal/chat` and pushes each incoming message into the Claude session as
+  `<channel source="arra-chat" from="white" ...>text</channel>`; its `reply` tool answers through `oracle_chat_send`.
+
+```
+claude --mcp-config '{"mcpServers":{"arra-chat":{"command":"bun","args":["<this repo>/bin/chat-channel.ts"],"env":{"ARRA_URL":"http://127.0.0.1:47778"}}}}' \
+       --dangerously-load-development-channels server:arra-chat
+```
+
 ## How it stays small and safe
 
 - **The door is open only while a code waits.** Paired, or 10 minutes passed: `cloudflared` is stopped by its PID
@@ -62,7 +76,7 @@ Routes behind it: `POST /api/plugins/signal/pair`, `POST …/unpair`, `GET …/p
 ## Development
 
 ```
-ARRA_DIR=../arra-oracle-v3 bun test --isolate tests/   # 47 tests: pairing, crypto, loader contract, peers, MCP client, fan-out
+ARRA_DIR=../arra-oracle-v3 bun test --isolate tests/   # 52 tests: pairing, crypto, loader contract, peers, MCP client, fan-out, chat + channel
 bun scripts/live-tunnel-proof.ts                        # one real pairing through a quick tunnel (opens a public URL ~10 s)
 ```
 
