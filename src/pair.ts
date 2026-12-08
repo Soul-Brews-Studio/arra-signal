@@ -107,9 +107,14 @@ export class Door {
   }
 
   private addPeer(peer: Peer, host: string) {
-    if (this.peers.has(peer.name) && this.peers.get(peer.name)!.theirToken !== peer.theirToken) {
-      this.opts.audit?.('pair.refused', { peer: peer.name, reason: 'name taken' });
-      return;
+    // A fresh code was made here, so whoever holds its words may pair, also under a name already paired (it unpaired
+    // on its side and joined again). Refusing left the joiner "paired" and every call 401 (white, 2026-12-08): the
+    // old pairing ends, its token is revoked, the new one is registered.
+    const old = this.peers.get(peer.name);
+    if (old && old.theirToken !== peer.theirToken) {
+      this.peers.delete(peer.name);
+      this.opts.audit?.('pair.replaced', { peer: peer.name });
+      this.opts.onChange?.(old, 'removed');
     }
     const stored = { ...peer, via: host };
     this.peers.set(peer.name, stored);
