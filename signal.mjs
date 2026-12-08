@@ -1,6 +1,6 @@
 // The Signal page: is the pairing door open, make or join a code, the paired oracles (unpair, what they offer),
 // and one search sent to all of them. Talks only to this plugin's routes through host.fetchJson.
-const CSS = `.sg{padding:16px;max-width:880px;margin:0 auto;font:14px/1.45 system-ui,sans-serif}.sg h3{margin:20px 0 6px;font-size:12px;opacity:.65;text-transform:uppercase;letter-spacing:.04em}
+const CSS = `.sg{padding:0;max-width:880px;margin:0;font:14px/1.45 system-ui,sans-serif}.sg h3{margin:20px 0 6px;font-size:12px;opacity:.65;text-transform:uppercase;letter-spacing:.04em}
 .sg .row{display:flex;gap:12px;align-items:baseline;padding:7px 0;border-bottom:1px solid rgba(127,127,127,.22)}.sg .k{width:120px;opacity:.65;flex:none}.sg .v{flex:1;word-break:break-all}
 .sg form{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.sg input,.sg select,.sg button{font:inherit;padding:5px 9px;border:1px solid rgba(127,127,127,.45);border-radius:6px;background:transparent;color:inherit}
 .sg input{flex:1;min-width:220px}.sg button{cursor:pointer}.sg .code{font:15px ui-monospace,monospace;padding:10px;border:1px dashed rgba(127,127,127,.6);border-radius:8px;margin:8px 0;user-select:all}
@@ -12,14 +12,15 @@ const when = (ms) => (ms === null ? 'forever' : new Date(ms).toLocaleString());
 
 export default {
   name: 'signal',
-  mount(ctx) {
+  // Studio calls mount(el, ctx) (frontend/src/plugins/PluginBundle.tsx); ctx.el is the same box.
+  mount(box, ctx) {
     const host = ctx.host;
     let disposed = false;
     const root = el('div', { className: 'sg' });
     const style = el('style', { textContent: CSS });
     const msg = el('div', { className: 'err' });
     const door = el('div'), codeBox = el('div'), peers = el('div'), out = el('div');
-    ctx.el.append(style, root);
+    box.append(style, root);
 
     const post = (path, body) => host.fetchJson(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const fail = (what, e) => { msg.textContent = `${what}: ${e?.message ?? e}`; };
@@ -74,9 +75,9 @@ export default {
         if (disposed) return;
         host.title({ title: 'Signal', meta: `${s.peers.length} paired · door ${s.door}` });
         door.dataset.open = s.door === 'open' ? '1' : '0';
-        door.replaceChildren(el('div', { className: 'row' }, el('span', { className: 'k', textContent: 'door' }), el('span', { className: 'v' }, el('span', { className: 'pill', textContent: s.door }))),
+        door.replaceChildren(...[el('div', { className: 'row' }, el('span', { className: 'k', textContent: 'door' }), el('span', { className: 'v' }, el('span', { className: 'pill', textContent: s.door }))),
           s.url ? el('div', { className: 'row' }, el('span', { className: 'k', textContent: 'url' }), el('span', { className: 'v', textContent: s.url })) : null,
-          el('div', { className: 'row' }, el('span', { className: 'k', textContent: 'codes waiting' }), el('span', { className: 'v', textContent: String(s.codes_waiting) })));
+          el('div', { className: 'row' }, el('span', { className: 'k', textContent: 'codes waiting' }), el('span', { className: 'v', textContent: String(s.codes_waiting) }))].filter(Boolean));
         if (s.door === 'closed' && s.codes_waiting === 0 && codeBox.querySelector('.code')) codeBox.replaceChildren(el('div', { className: 'dim', textContent: 'paired — the door closed.' }));
         peers.replaceChildren(...(s.peers.length === 0 ? [el('div', { className: 'dim', textContent: 'No oracle paired yet.' })] : s.peers.map((p) => {
           const box = el('div');
