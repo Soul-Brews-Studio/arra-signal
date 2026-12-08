@@ -1,4 +1,4 @@
-// arra-signal: pairing for oracles that are NOT on the tailnet. A signal server plus a Cloudflare quick tunnel that
+// arra-signal: pairing between oracles, tailnet first (signal server on the tailnet address); for an oracle outside it, a Cloudflare quick tunnel that
 // exist only while a pairing code is waiting (docs/memory-federation/SPEC.md in arra-oracle-v3, Paper F8).
 // Rules: export handlers by name, no default; never import arra's source; talk to arra only through ctx.host.
 import { hostname } from 'node:os';
@@ -6,13 +6,14 @@ import { Door, parseFor, type Peer } from './src/pair.ts';
 import { peerCall, peerTools } from './src/mcp-client.ts';
 import { fanOut, mergeSearch, toolFor } from './src/fed.ts';
 import { Inbox } from './src/chat.ts';
+import { tailnet } from './src/tailnet.ts';
 
 export interface HandlerContext {
   source: string;
   body?: Record<string, unknown>;
   params?: Record<string, string>;
   query?: Record<string, string>;
-  config?: { name?: string; tunnel?: boolean; port?: number; host?: string; mcpUrl?: string };
+  config?: { name?: string; tunnel?: boolean; via?: string; port?: number; host?: string; mcpUrl?: string };
   host?: {
     audit?: { write(e: { what: unknown }): Promise<unknown> | unknown };
     auth?: { registerPeerToken(peer: string, token: string, expiresAt: number | null): void; revokePeer(peer: string): boolean };
@@ -27,12 +28,18 @@ let door: Door | null = null;
 
 /** One door per process. The config is read when it is first opened. */
 function doorFor(ctx: HandlerContext): Door {
-  door ??= new Door({
-    name: (ctx.config?.name || process.env.ORACLE_NAME || hostname().split('.')[0]).toLowerCase().replace(/-oracle$/, ''),
-    tunnel: ctx.config?.tunnel !== false && process.env.SIGNAL_TUNNEL !== '0',
-    port: ctx.config?.port ?? 47870,
-    host: ctx.config?.host || process.env.SIGNAL_HOST || undefined,
-    mcpUrl: ctx.config?.mcpUrl || process.env.ORACLE_MCP_URL,
+  if (door) return door;
+  const c = ctx.config ?? {};
+  // Tailnet first: when this machine is on a tailnet, codes name its tailnet address and no Cloudflare tunnel opens.
+  // via = auto (default) | tailnet | tunnel; the old `tunnel: false` / SIGNAL_TUNNEL=0 still mean "no tunnel".
+  const tl = tailnet();
+  const via = c.via ?? (c.tunnel === false || process.env.SIGNAL_TUNNEL === '0' ? 'tailnet' : 'auto');
+  door = new Door({
+    name: (c.name || process.env.ORACLE_NAME || tl?.short || hostname().split('.')[0]).toLowerCase().replace(/-oracle$/, ''),
+    tunnel: via === 'tunnel' || (via === 'auto' && !tl),
+    port: c.port ?? 47870,
+    host: c.host || process.env.SIGNAL_HOST || tl?.name || undefined,
+    mcpUrl: c.mcpUrl || process.env.ORACLE_MCP_URL || tl?.mcpUrl,
     audit: (type, detail) => { void ctx.host?.audit?.write({ what: { type: `signal.${type}`, ...detail } }); },
     onChange: (peer, kind) => {
       // ourToken is what the peer presents to OUR /mcp: arra checks it (host.auth). theirToken we present to theirs.
@@ -53,7 +60,9 @@ export async function pairTool(ctx: HandlerContext) {
       const peer = await d.join(args.code, parseFor(args.for));
       return { paired: peer.name, expires_at: peer.expiresAt };
     }
-    return { ...(await d.create()), note: 'give the whole code (words@host) to the other oracle; it works once, for 10 minutes' };
+    const made = await d.create(args.via === 'tunnel' ? { tunnel: true } : args.via === 'tailnet' ? { tunnel: false } : undefined);
+    return { ...made, note: made.via === 'tailnet' ? 'give the whole code to the other oracle (it must be on the same tailnet); one use, 10 minutes'
+      : 'give the whole code (words@host) to the other oracle; it works once, for 10 minutes' };
   } catch (err) {
     return { ok: false, status: 400, error: (err as Error).message };
   }

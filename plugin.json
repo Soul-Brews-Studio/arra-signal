@@ -1,7 +1,7 @@
 {
   "name": "signal",
-  "version": "26.12.8-alpha.1912",
-  "description": "Pairing for oracles outside the tailnet: a signal server and a Cloudflare quick tunnel that exist only while a pairing code is waiting, then close. The pairing words never leave the two oracles.",
+  "version": "26.12.8-alpha.1917",
+  "description": "Pairing between oracles, tailnet first (no tunnel when both are on it), else a signal server and a Cloudflare quick tunnel that exist only while a pairing code is waiting, then close. The pairing words never leave the two oracles.",
   "entry": "./index.ts",
   "tier": "extra",
   "sdk": "^0.2.7",
@@ -14,7 +14,7 @@
     {"section": "workspace", "label": "Signal", "path": "/signal", "order": 45}
   ],
   "mcpTools": [
-    {"name": "oracle_pair", "group": "signal", "handler": "pairTool", "readOnly": false, "remote": false, "timeoutMs": 60000, "description": "Pair with another oracle. {} makes a code (six-words@host, one use, 10 minutes) and opens the pairing door; give the whole code to the other oracle. {code, for} joins one; for = 15m | 1h (default) | 7d | forever. The door (signal server + quick tunnel) closes by itself when no code is waiting.", "inputSchema": {"type": "object", "properties": {"code": {"type": "string", "description": "the other oracle's code, six-words@host"}, "for": {"type": "string", "enum": ["15m", "1h", "7d", "forever"]}}}},
+    {"name": "oracle_pair", "group": "signal", "handler": "pairTool", "readOnly": false, "remote": false, "timeoutMs": 60000, "description": "Pair with another oracle. {} makes a code (six-words@host, one use, 10 minutes): on a tailnet the code names this machine's tailnet address and no tunnel opens; via: 'tunnel' opens a Cloudflare quick tunnel instead (for an oracle outside the tailnet). Give the whole code to the other oracle. {code, for} joins one; for = 15m | 1h (default) | 7d | forever.", "inputSchema": {"type": "object", "properties": {"code": {"type": "string", "description": "the other oracle's code, six-words@host"}, "for": {"type": "string", "enum": ["15m", "1h", "7d", "forever"]}, "via": {"type": "string", "enum": ["tailnet", "tunnel"], "description": "default: tailnet when this machine is on one, else tunnel"}}}},
     {"name": "oracle_unpair", "group": "signal", "handler": "unpairTool", "readOnly": false, "remote": false, "description": "End a pairing now: forget the peer and its token. Notes are untouched.", "inputSchema": {"type": "object", "properties": {"peer": {"type": "string"}}, "required": ["peer"]}},
     {"name": "oracle_signal_status", "group": "signal", "handler": "statusTool", "readOnly": true, "description": "Is the pairing door open, how many codes are waiting, the tunnel URL and PID, and the paired peers with their expiry (never tokens).", "inputSchema": {"type": "object", "properties": {}}},
     {"name": "oracle_peer_tools", "group": "signal", "handler": "peerToolsTool", "readOnly": true, "remote": false, "timeoutMs": 30000, "description": "List what a paired oracle offers us over MCP (only tools that implement an arra interface), each named <peer>__<tool>.", "inputSchema": {"type": "object", "properties": {"peer": {"type": "string"}}, "required": ["peer"]}},
@@ -34,6 +34,7 @@
   ],
   "configSchema": {"type": "object", "properties": {
     "name": {"type": "string", "description": "this oracle's name as peers see it (default: host name, -oracle cut off)"},
+    "via": {"type": "string", "enum": ["auto", "tailnet", "tunnel"], "description": "auto (default): tailnet when this machine is on one, else a Cloudflare quick tunnel"},
     "tunnel": {"type": "boolean", "description": "open a Cloudflare quick tunnel while pairing (false: tailnet/LAN only)"},
     "port": {"type": "number", "description": "signal server port on 127.0.0.1"},
     "mcpUrl": {"type": "string", "description": "this oracle's own /mcp URL, sent sealed to the peer when pairing so it can call back (tailnet name, never localhost)"},

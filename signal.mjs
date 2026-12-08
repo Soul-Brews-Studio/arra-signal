@@ -4,7 +4,7 @@ const CSS = `.sg{padding:0;max-width:880px;margin:0;font:14px/1.45 system-ui,san
 .sg .row{display:flex;gap:12px;align-items:baseline;padding:7px 0;border-bottom:1px solid rgba(127,127,127,.22)}.sg .k{width:120px;opacity:.65;flex:none}.sg .v{flex:1;word-break:break-all}
 .sg form{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.sg input,.sg select,.sg button{font:inherit;padding:5px 9px;border:1px solid rgba(127,127,127,.45);border-radius:6px;background:transparent;color:inherit}
 .sg input{flex:1;min-width:220px}.sg button{cursor:pointer}.sg .code{font:15px ui-monospace,monospace;padding:10px;border:1px dashed rgba(127,127,127,.6);border-radius:8px;margin:8px 0;user-select:all}
-.sg .err{color:#e5534b;margin:8px 0}.sg .dim{opacity:.6}.sg .pill{font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid currentColor;opacity:.8}
+.sg .btns{display:flex;gap:8px;flex-wrap:wrap}.sg .err{color:#e5534b;margin:8px 0}.sg .dim{opacity:.6}.sg .pill{font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid currentColor;opacity:.8}
 .sg .tag{font:12px ui-monospace,monospace;opacity:.7;width:90px;flex:none}.sg pre{white-space:pre-wrap;font:12px ui-monospace,monospace;opacity:.85;margin:4px 0}`;
 
 function el(tag, props = {}, ...kids) { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k != null)); return n; }
@@ -25,15 +25,19 @@ export default {
     const post = (path, body) => host.fetchJson(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const fail = (what, e) => { msg.textContent = `${what}: ${e?.message ?? e}`; };
 
-    const make = el('button', { textContent: 'Make a pairing code', onclick: async () => {
-      msg.textContent = ''; make.disabled = true; codeBox.replaceChildren(el('div', { className: 'dim', textContent: 'opening the door (the tunnel needs ~10 s to resolve)…' }));
+    const makeCode = async (via) => {
+      msg.textContent = ''; make.disabled = true; viaTunnel.disabled = true;
+      codeBox.replaceChildren(el('div', { className: 'dim', textContent: via === 'tunnel' ? 'opening a Cloudflare tunnel (~10 s to resolve)…' : 'opening the door…' }));
       try {
-        const r = await post('/api/plugins/signal/pair', {});
+        const r = await post('/api/plugins/signal/pair', via ? { via } : {});
         if (r.ok === false) throw new Error(r.error);
-        codeBox.replaceChildren(el('div', { className: 'code', textContent: r.code }), el('div', { className: 'dim', textContent: `give the whole code to the other oracle · one use · until ${when(r.expires_at)}` }));
+        const how = r.via === 'tailnet' ? 'over the tailnet (the other oracle must be on it)' : r.via === 'tunnel' ? 'through a Cloudflare tunnel' : 'on this machine only';
+        codeBox.replaceChildren(el('div', { className: 'code', textContent: r.code }), el('div', { className: 'dim', textContent: `${how} · give the whole code to the other oracle · one use · until ${when(r.expires_at)}` }));
         poll();
-      } catch (e) { codeBox.replaceChildren(); fail('Could not make a code', e); } finally { make.disabled = false; }
-    } });
+      } catch (e) { codeBox.replaceChildren(); fail('Could not make a code', e); } finally { make.disabled = false; viaTunnel.disabled = false; }
+    };
+    const make = el('button', { textContent: 'Make a pairing code', onclick: () => makeCode() });
+    const viaTunnel = el('button', { className: 'dim', textContent: 'via Cloudflare tunnel instead', title: 'for an oracle outside the tailnet', onclick: () => makeCode('tunnel') });
 
     const join = el('form', {}, el('input', { name: 'code', placeholder: 'their code: six-words@host', required: true }),
       el('select', { name: 'for' }, ...['1h', '15m', '7d', 'forever'].map((v) => el('option', { value: v, textContent: v }))), el('button', { type: 'submit', textContent: 'Join' }));
@@ -63,7 +67,7 @@ export default {
     };
     const unpair = async (name) => { if (!confirm(`Unpair ${name}? Its token stops working at once.`)) return; try { await post('/api/plugins/signal/unpair', { peer: name }); load(); } catch (e) { fail('Could not unpair', e); } };
 
-    root.append(el('h3', { textContent: 'Door' }), door, el('h3', { textContent: 'Pair' }), make, codeBox, join,
+    root.append(el('h3', { textContent: 'Door' }), door, el('h3', { textContent: 'Pair' }), el('div', { className: 'btns' }, make, viaTunnel), codeBox, join,
       el('h3', { textContent: 'Paired oracles' }), peers, el('h3', { textContent: 'Ask them all' }), ask, out, msg);
 
     let timer = null;

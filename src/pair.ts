@@ -40,10 +40,13 @@ export class Door {
   }
 
   /** Host side: open the door, make a code, wait in the room. Resolves at once with the code; pairing finishes later. */
-  async create(): Promise<{ code: string; expires_at: number }> {
+  async create(want?: { tunnel?: boolean }): Promise<{ code: string; expires_at: number; via: 'tunnel' | 'tailnet' | 'local' }> {
+    const tunnel = want?.tunnel ?? this.opts.tunnel;
+    if (this.server && tunnel !== !!this.tunnel) throw new Error(`the door is already open ${this.tunnel ? 'through the tunnel' : 'on the tailnet'}; use that, or wait for its codes to finish`);
     if (!this.server) {
-      this.server = startSignal(this.opts.port ?? 47870, this.opts.host ?? '127.0.0.1');
-      if (this.opts.tunnel) this.tunnel = await openTunnel(this.server.url);
+      // a tunnel reaches the signal server on 127.0.0.1; without one it listens on the tailnet name itself
+      this.server = startSignal(this.opts.port ?? 47870, tunnel ? '127.0.0.1' : this.opts.host ?? '127.0.0.1');
+      if (tunnel) this.tunnel = await openTunnel(this.server.url);
       this.opts.audit?.('door.open', { url: this.tunnel?.url ?? this.server.url, tunnel_pid: this.tunnel?.pid ?? null });
     }
     const words = newWords();
@@ -56,11 +59,12 @@ export class Door {
     const expires = Date.now() + ROOM_MS;
     const timer = setTimeout(() => this.finish(words, 'expired'), ROOM_MS);
     this.waiting.set(words, { expires, timer, ws });
+    const via = this.tunnel ? 'tunnel' as const : /^(127\.0\.0\.1|localhost)(:|$)/.test(host) ? 'local' as const : 'tailnet' as const;
     this.handshake(ws, words, null).then(
       (peer) => { this.addPeer(peer, host); this.finish(words, 'paired'); },
       () => this.finish(words, 'failed'),
     );
-    return { code: `${words}@${host}`, expires_at: expires };
+    return { code: `${words}@${host}`, expires_at: expires, via };
   }
 
   /** Joiner side: `words@host` from the other oracle. */
