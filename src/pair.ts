@@ -1,0 +1,127 @@
+// The door: a signal server (+ an optional quick tunnel) that exists only while a pairing code is waiting.
+// oracle_pair {}      -> open the door if closed, make a code, wait in its room for the other side.
+// oracle_pair {code}  -> join the other side's room, swap sealed hellos (name + token), done.
+// When no code is waiting any more (paired, or 10 minutes passed), the tunnel and the server stop.
+import { newToken, newWords, open, roomOf, seal, WORD_RE } from './crypto.ts';
+import { ROOM_MS, startSignal, type SignalServer } from './signal.ts';
+import { openTunnel, type Tunnel } from './tunnel.ts';
+
+export interface Peer { name: string; theirToken: string; ourToken: string; pairedAt: number; expiresAt: number | null; via: string }
+export interface DoorOptions { name: string; tunnel: boolean; port?: number; audit?: (what: string, detail: Record<string, unknown>) => void }
+interface Hello { name: string; token: string; forMs: number | null }
+
+const DURATIONS: Record<string, number | null> = { '15m': 15 * 60_000, '1h': 3_600_000, '7d': 7 * 86_400_000, forever: null };
+export const parseFor = (v: unknown) => (typeof v === 'string' && v in DURATIONS ? DURATIONS[v] : 3_600_000);
+
+export class Door {
+  private server: SignalServer | null = null;
+  private tunnel: Tunnel | null = null;
+  private waiting = new Map<string, { expires: number; timer: ReturnType<typeof setTimeout>; ws: WebSocket }>();
+  readonly peers = new Map<string, Peer>();
+  constructor(private opts: DoorOptions) {}
+
+  status() {
+    return {
+      door: this.server ? 'open' : 'closed', url: this.tunnel?.url ?? this.server?.url ?? null, tunnel_pid: this.tunnel?.pid ?? null,
+      codes_waiting: this.waiting.size,
+      peers: [...this.peers.values()].map((p) => ({ name: p.name, via: p.via, expires_at: p.expiresAt })),
+    };
+  }
+
+  /** Host side: open the door, make a code, wait in the room. Resolves at once with the code; pairing finishes later. */
+  async create(): Promise<{ code: string; expires_at: number }> {
+    if (!this.server) {
+      this.server = startSignal(this.opts.port ?? 47870);
+      if (this.opts.tunnel) this.tunnel = await openTunnel(this.server.url);
+      this.opts.audit?.('door.open', { url: this.tunnel?.url ?? this.server.url, tunnel_pid: this.tunnel?.pid ?? null });
+    }
+    const words = newWords();
+    const host = new URL(this.tunnel?.url ?? this.server.url).host;
+    // the host waits in its own room over 127.0.0.1: a fresh quick tunnel takes seconds to route, and only the
+    // other side needs it
+    let ws: WebSocket;
+    try { ws = await this.connect(new URL(this.server.url).host, words); }
+    catch (err) { if (this.waiting.size === 0) await this.close(); throw err; }
+    const expires = Date.now() + ROOM_MS;
+    const timer = setTimeout(() => this.finish(words, 'expired'), ROOM_MS);
+    this.waiting.set(words, { expires, timer, ws });
+    this.handshake(ws, words, null).then(
+      (peer) => { this.addPeer(peer, host); this.finish(words, 'paired'); },
+      () => this.finish(words, 'failed'),
+    );
+    return { code: `${words}@${host}`, expires_at: expires };
+  }
+
+  /** Joiner side: `words@host` from the other oracle. */
+  async join(code: string, forMs: number | null): Promise<Peer> {
+    const [words, host] = code.split('@');
+    if (!WORD_RE.test(words ?? '') || !host) throw new Error('code must look like six-words@host');
+    const ws = await this.connect(host, words);
+    try {
+      const peer = await this.handshake(ws, words, forMs);
+      this.addPeer(peer, host);
+      return peer;
+    } finally { ws.close(); }
+  }
+
+  private async connect(host: string, words: string): Promise<WebSocket> {
+    const scheme = host.startsWith('127.0.0.1') || host.startsWith('localhost') ? 'ws' : 'wss';
+    const ws = new WebSocket(`${scheme}://${host}/join/${await roomOf(words)}`);
+    await new Promise<void>((ok, fail) => { ws.onopen = () => ok(); ws.onerror = () => fail(new Error(`cannot reach ${host}`)); });
+    return ws;
+  }
+
+  /** Both sides send a sealed hello when the room has two; each opens the other's with the same words. */
+  private handshake(ws: WebSocket, words: string, forMs: number | null): Promise<Peer> {
+    const ourToken = newToken();
+    return new Promise((resolve, reject) => {
+      ws.onclose = (e) => reject(new Error(e.reason || 'closed before pairing'));
+      ws.onmessage = async (e) => {
+        try {
+          const msg = JSON.parse(String(e.data));
+          if (msg.type === 'ready') ws.send(JSON.stringify({ type: 'hello', ...(await seal(words, { name: this.opts.name, token: ourToken, forMs } satisfies Hello)) }));
+          if (msg.type === 'hello') {
+            const theirs = await open<Hello>(words, msg);
+            const span = forMs ?? theirs.forMs; // the joiner chooses the duration
+            resolve({ name: theirs.name, theirToken: theirs.token, ourToken, pairedAt: Date.now(), expiresAt: span === null ? null : Date.now() + span, via: '' });
+          }
+        } catch (err) { reject(err as Error); }
+      };
+    });
+  }
+
+  private addPeer(peer: Peer, host: string) {
+    if (this.peers.has(peer.name) && this.peers.get(peer.name)!.theirToken !== peer.theirToken) {
+      this.opts.audit?.('pair.refused', { peer: peer.name, reason: 'name taken' });
+      return;
+    }
+    this.peers.set(peer.name, { ...peer, via: host });
+    this.opts.audit?.('pair.ok', { peer: peer.name, expires_at: peer.expiresAt });
+  }
+
+  unpair(name: string): boolean {
+    const had = this.peers.delete(name);
+    if (had) this.opts.audit?.('pair.end', { peer: name });
+    return had;
+  }
+
+  private finish(words: string, why: string) {
+    const w = this.waiting.get(words);
+    if (!w) return;
+    clearTimeout(w.timer);
+    try { w.ws.close(); } catch { /* closed */ }
+    this.waiting.delete(words);
+    this.opts.audit?.(`code.${why}`, {});
+    if (this.waiting.size === 0) void this.close();
+  }
+
+  /** Stop the tunnel by its PID and the signal server. */
+  async close() {
+    const pid = this.tunnel?.pid ?? null;
+    await this.tunnel?.stop();
+    this.tunnel = null;
+    this.server?.stop();
+    if (this.server) this.opts.audit?.('door.close', { tunnel_pid: pid });
+    this.server = null;
+  }
+}
