@@ -4,6 +4,7 @@
 import { hostname } from 'node:os';
 import { Door, parseFor, type Peer } from './src/pair.ts';
 import { peerCall, peerTools } from './src/mcp-client.ts';
+import { fanOut, mergeSearch } from './src/fed.ts';
 
 export interface HandlerContext {
   source: string;
@@ -104,6 +105,24 @@ export async function peerCallTool(ctx: HandlerContext) {
     void ctx.host?.audit?.write({ what: { type: 'signal.peer.call', peer: peer.name, tool, ok: !r.isError } });
     return { peer: peer.name, tool, ...r };
   } catch (err) { return { ok: false, status: 400, error: (err as Error).message }; }
+}
+
+/** MCP oracle_fed_call {interface, args, peers?}: the same call to every live paired oracle that implements the
+ * interface. arra.search/1 answers come back as one ranked list tagged by oracle; other interfaces keep each answer.
+ * A peer that is down or slow is listed under skipped with the reason, never hidden. */
+export async function fedCallTool(ctx: HandlerContext) {
+  const b = ctx.body ?? {};
+  const iface = String(b.interface ?? '');
+  if (!/^arra\.[a-z][a-z0-9-]*\/\d+$/.test(iface)) return { ok: false, status: 400, error: 'interface must look like arra.search/1' };
+  const only = Array.isArray(b.peers) ? new Set(b.peers.map(String)) : null;
+  const peers = doorFor(ctx).peerList().filter((p) => live(p) && p.mcp && (!only || only.has(p.name)));
+  const args = (b.args && typeof b.args === 'object' ? b.args : {}) as Record<string, unknown>;
+  const answers = await fanOut(peers, iface, args);
+  void ctx.host?.audit?.write({ what: { type: 'signal.fed.call', interface: iface, peers: answers.map((a) => `${a.peer}:${a.ok ? 'ok' : 'skip'}`) } });
+  const skipped = answers.filter((a) => !a.ok).map((a) => ({ peer: a.peer, why: a.error }));
+  const ok = answers.filter((a) => a.ok);
+  if (iface === 'arra.search/1') return { interface: iface, asked: peers.length, hits: mergeSearch(ok), skipped };
+  return { interface: iface, asked: peers.length, answers: ok.map((a) => ({ peer: a.peer, text: a.text })), skipped };
 }
 
 /** The loader calls destroy on unload: never leave cloudflared running. */

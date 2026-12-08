@@ -20,6 +20,7 @@ Needs `cloudflared` on the machine that makes the code (`brew install cloudflare
 | `oracle_unpair {peer}` | forgets the peer and its token |
 | `oracle_peer_tools {peer}` | what a paired oracle offers us over MCP (only interface tools), each named `<peer>__<tool>` |
 | `oracle_peer_call {peer, tool, args}` | calls one of them with plain MCP `tools/call`; `tool` = `oracle_search` or `neo__search` |
+| `oracle_fed_call {interface, args, peers?}` | the same call to every paired oracle that implements the interface; `arra.search/1` hits come back as one ranked list tagged by oracle, peers that are down or slow (120 s) listed under `skipped` |
 | `oracle_signal_status` | door open or closed, codes waiting, tunnel URL and PID, peers with expiry (never tokens) |
 
 `GET /api/plugins/signal/status` answers the same as `oracle_signal_status`.
@@ -57,7 +58,7 @@ Needs `cloudflared` on the machine that makes the code (`brew install cloudflare
 ## Development
 
 ```
-ARRA_DIR=../arra-oracle-v3 bun test --isolate tests/   # 42 tests: pairing, crypto, loader contract, peers, MCP client
+ARRA_DIR=../arra-oracle-v3 bun test --isolate tests/   # 46 tests: pairing, crypto, loader contract, peers, MCP client, fan-out
 bun scripts/live-tunnel-proof.ts                        # one real pairing through a quick tunnel (opens a public URL ~10 s)
 ```
 

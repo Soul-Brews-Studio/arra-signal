@@ -1,6 +1,6 @@
 {
   "name": "signal",
-  "version": "26.12.8-alpha.1828",
+  "version": "26.12.8-alpha.1830",
   "description": "Pairing for oracles outside the tailnet: a signal server and a Cloudflare quick tunnel that exist only while a pairing code is waiting, then close. The pairing words never leave the two oracles.",
   "entry": "./index.ts",
   "tier": "extra",
@@ -90,6 +90,36 @@
         },
         "required": [
           "peer"
+        ]
+      }
+    },
+    {
+      "name": "oracle_fed_call",
+      "group": "signal",
+      "handler": "fedCallTool",
+      "readOnly": true,
+      "remote": false,
+      "timeoutMs": 130000,
+      "description": "Ask every paired oracle at once, by interface: {interface:'arra.search/1', args:{query:'...'}}. Each peer that implements it answers with its own tool; arra.search/1 hits come back as one ranked list, each tagged with its oracle. Peers that are down or slow are listed under skipped. peers: optional list of names.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "interface": {
+            "type": "string",
+            "description": "arra.search/1, arra.ask/1, arra.tiers/1"
+          },
+          "args": {
+            "type": "object"
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "interface"
         ]
       }
     },
