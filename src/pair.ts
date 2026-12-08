@@ -6,9 +6,16 @@ import { newToken, newWords, open, roomOf, seal, WORD_RE } from './crypto.ts';
 import { ROOM_MS, startSignal, type SignalServer } from './signal.ts';
 import { openTunnel, type Tunnel } from './tunnel.ts';
 
-export interface Peer { name: string; theirToken: string; ourToken: string; pairedAt: number; expiresAt: number | null; via: string }
-export interface DoorOptions { name: string; tunnel: boolean; port?: number; audit?: (what: string, detail: Record<string, unknown>) => void }
-interface Hello { name: string; token: string; forMs: number | null }
+export interface Peer { name: string; theirToken: string; ourToken: string; pairedAt: number; expiresAt: number | null; via: string; mcp?: string }
+export interface DoorOptions {
+  name: string; tunnel: boolean; port?: number;
+  /** this oracle's own /mcp URL, sent sealed in the hello so the peer can call back (tailnet name or LAN) */
+  mcpUrl?: string;
+  audit?: (what: string, detail: Record<string, unknown>) => void;
+  /** called when a peer is added or removed, to persist and to (un)register its token with arra */
+  onChange?: (peer: Peer, kind: 'added' | 'removed') => void;
+}
+interface Hello { name: string; token: string; forMs: number | null; mcp?: string }
 
 const DURATIONS: Record<string, number | null> = { '15m': 15 * 60_000, '1h': 3_600_000, '7d': 7 * 86_400_000, forever: null };
 export const parseFor = (v: unknown) => (typeof v === 'string' && v in DURATIONS ? DURATIONS[v] : 3_600_000);
@@ -20,11 +27,13 @@ export class Door {
   readonly peers = new Map<string, Peer>();
   constructor(private opts: DoorOptions) {}
 
+  peerList(): Peer[] { return [...this.peers.values()]; }
+
   status() {
     return {
       door: this.server ? 'open' : 'closed', url: this.tunnel?.url ?? this.server?.url ?? null, tunnel_pid: this.tunnel?.pid ?? null,
       codes_waiting: this.waiting.size,
-      peers: [...this.peers.values()].map((p) => ({ name: p.name, via: p.via, expires_at: p.expiresAt })),
+      peers: this.peerList().map((p) => ({ name: p.name, via: p.via, expires_at: p.expiresAt, callable: !!p.mcp })),
     };
   }
 
@@ -79,11 +88,11 @@ export class Door {
       ws.onmessage = async (e) => {
         try {
           const msg = JSON.parse(String(e.data));
-          if (msg.type === 'ready') ws.send(JSON.stringify({ type: 'hello', ...(await seal(words, { name: this.opts.name, token: ourToken, forMs } satisfies Hello)) }));
+          if (msg.type === 'ready') ws.send(JSON.stringify({ type: 'hello', ...(await seal(words, { name: this.opts.name, token: ourToken, forMs, mcp: this.opts.mcpUrl } satisfies Hello)) }));
           if (msg.type === 'hello') {
             const theirs = await open<Hello>(words, msg);
             const span = forMs ?? theirs.forMs; // the joiner chooses the duration
-            resolve({ name: theirs.name, theirToken: theirs.token, ourToken, pairedAt: Date.now(), expiresAt: span === null ? null : Date.now() + span, via: '' });
+            resolve({ name: theirs.name, theirToken: theirs.token, ourToken, pairedAt: Date.now(), expiresAt: span === null ? null : Date.now() + span, via: '', mcp: theirs.mcp });
           }
         } catch (err) { reject(err as Error); }
       };
@@ -95,15 +104,23 @@ export class Door {
       this.opts.audit?.('pair.refused', { peer: peer.name, reason: 'name taken' });
       return;
     }
-    this.peers.set(peer.name, { ...peer, via: host });
+    const stored = { ...peer, via: host };
+    this.peers.set(peer.name, stored);
     this.opts.audit?.('pair.ok', { peer: peer.name, expires_at: peer.expiresAt });
+    this.opts.onChange?.(stored, 'added');
   }
 
   unpair(name: string): boolean {
-    const had = this.peers.delete(name);
-    if (had) this.opts.audit?.('pair.end', { peer: name });
-    return had;
+    const peer = this.peers.get(name);
+    if (!peer) return false;
+    this.peers.delete(name);
+    this.opts.audit?.('pair.end', { peer: name });
+    this.opts.onChange?.(peer, 'removed');
+    return true;
   }
+
+  /** Peers kept from before a restart (already checked for expiry by the caller). */
+  restore(peers: Peer[]) { for (const p of peers) this.peers.set(p.name, p); }
 
   private finish(words: string, why: string) {
     const w = this.waiting.get(words);

@@ -1,13 +1,15 @@
 {
   "name": "signal",
-  "version": "26.12.8-alpha.1730",
+  "version": "26.12.8-alpha.1828",
   "description": "Pairing for oracles outside the tailnet: a signal server and a Cloudflare quick tunnel that exist only while a pairing code is waiting, then close. The pairing words never leave the two oracles.",
   "entry": "./index.ts",
   "tier": "extra",
-  "sdk": "^0.2.0",
+  "sdk": "^0.2.7",
   "host": {
     "needs": [
-      "audit"
+      "audit",
+      "auth",
+      "settings"
     ]
   },
   "pages": [],
@@ -70,6 +72,53 @@
         "type": "object",
         "properties": {}
       }
+    },
+    {
+      "name": "oracle_peer_tools",
+      "group": "signal",
+      "handler": "peerToolsTool",
+      "readOnly": true,
+      "remote": false,
+      "timeoutMs": 30000,
+      "description": "List what a paired oracle offers us over MCP (only tools that implement an arra interface), each named <peer>__<tool>.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "peer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "peer"
+        ]
+      }
+    },
+    {
+      "name": "oracle_peer_call",
+      "group": "signal",
+      "handler": "peerCallTool",
+      "readOnly": true,
+      "remote": false,
+      "timeoutMs": 120000,
+      "description": "Call one tool on a paired oracle with plain MCP tools/call. tool = its name (oracle_search) or <peer>__search. Their side answers only interface tools and only shared tiers; both sides audit the call.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "peer": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "args": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "peer",
+          "tool"
+        ]
+      }
     }
   ],
   "apiRoutes": [
@@ -95,11 +144,19 @@
       "port": {
         "type": "number",
         "description": "signal server port on 127.0.0.1"
+      },
+      "mcpUrl": {
+        "type": "string",
+        "description": "this oracle's own /mcp URL, sent sealed to the peer when pairing so it can call back (tailnet name, never localhost)"
       }
     }
   },
   "config": {
     "tunnel": true,
     "port": 47870
+  },
+  "lifecycle": {
+    "init": "init",
+    "destroy": "destroy"
   }
 }

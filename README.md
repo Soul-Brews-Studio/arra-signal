@@ -18,9 +18,20 @@ Needs `cloudflared` on the machine that makes the code (`brew install cloudflare
 | `oracle_pair {}` | opens the door and returns a code like `amber-river-stone-cloud-lamp-north@x7k.trycloudflare.com` (one use, 10 min) |
 | `oracle_pair {code, for}` | joins it; `for` = `15m` \| `1h` (default) \| `7d` \| `forever` |
 | `oracle_unpair {peer}` | forgets the peer and its token |
+| `oracle_peer_tools {peer}` | what a paired oracle offers us over MCP (only interface tools), each named `<peer>__<tool>` |
+| `oracle_peer_call {peer, tool, args}` | calls one of them with plain MCP `tools/call`; `tool` = `oracle_search` or `neo__search` |
 | `oracle_signal_status` | door open or closed, codes waiting, tunnel URL and PID, peers with expiry (never tokens) |
 
 `GET /api/plugins/signal/status` answers the same as `oracle_signal_status`.
+
+## After pairing
+
+- Each side sends its own `/mcp` URL inside the sealed hello (config `mcpUrl`, a tailnet name, never `localhost`).
+- The token the peer will present is registered with arra (`host.auth.registerPeerToken`, arra ≥ SDK 0.2.7).
+  On arra's side that token sees only tools that implement an `arra.*` interface, search runs on shared tiers
+  only (principle, bible, religion), and every call is an audit row `peer:<name>`.
+- Peers are kept in plugin settings and come back after a restart (expired ones are dropped). `oracle_unpair`
+  revokes the token at once.
 
 ## How it stays small and safe
 
@@ -41,14 +52,18 @@ Needs `cloudflared` on the machine that makes the code (`brew install cloudflare
 | `name` | host name, `-oracle` cut off | how peers see this oracle |
 | `tunnel` | `true` | `false`: LAN / tailnet only, no Cloudflare |
 | `port` | `47870` | signal server port on 127.0.0.1 |
+| `mcpUrl` | env `ORACLE_MCP_URL` | this oracle's own `/mcp`, sent to the peer so it can call back |
 
 ## Development
 
 ```
-ARRA_DIR=../arra-oracle-v3 bun test --isolate tests/   # 37 tests: pairing, crypto, loader contract
+ARRA_DIR=../arra-oracle-v3 bun test --isolate tests/   # 42 tests: pairing, crypto, loader contract, peers, MCP client
 bun scripts/live-tunnel-proof.ts                        # one real pairing through a quick tunnel (opens a public URL ~10 s)
 ```
 
 Measured 2026-12-08 on m5: code after 9.9 s, paired after 10.8 s, door closed and cloudflared gone afterwards.
+
+Also proven 2026-12-08: the MCP client against a real arra `/mcp` with a peer token: `tools/list` gave
+`oracle_search` (arra.search/1) and `oracle_tiers` (arra.tiers/1) only; `oracle_stats` was refused; a wrong token got 401.
 
 MIT · written by an Oracle (arra-delta) for Nat.

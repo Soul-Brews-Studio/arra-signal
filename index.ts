@@ -2,14 +2,22 @@
 // exist only while a pairing code is waiting (docs/memory-federation/SPEC.md in arra-oracle-v3, Paper F8).
 // Rules: export handlers by name, no default; never import arra's source; talk to arra only through ctx.host.
 import { hostname } from 'node:os';
-import { Door, parseFor } from './src/pair.ts';
+import { Door, parseFor, type Peer } from './src/pair.ts';
+import { peerCall, peerTools } from './src/mcp-client.ts';
 
 export interface HandlerContext {
   source: string;
   body?: Record<string, unknown>;
-  config?: { name?: string; tunnel?: boolean; port?: number };
-  host?: { audit?: { write(e: { what: unknown }): Promise<unknown> | unknown } };
+  config?: { name?: string; tunnel?: boolean; port?: number; mcpUrl?: string };
+  host?: {
+    audit?: { write(e: { what: unknown }): Promise<unknown> | unknown };
+    auth?: { registerPeerToken(peer: string, token: string, expiresAt: number | null): void; revokePeer(peer: string): boolean };
+    settings?: { get(key: string): unknown; set(key: string, value: unknown): void };
+  };
 }
+
+const live = (p: Peer) => p.expiresAt === null || p.expiresAt > Date.now();
+function savePeers(ctx: HandlerContext, peers: Peer[]) { ctx.host?.settings?.set('peers', peers as unknown as never); }
 
 let door: Door | null = null;
 
@@ -19,7 +27,14 @@ function doorFor(ctx: HandlerContext): Door {
     name: (ctx.config?.name || process.env.ORACLE_NAME || hostname().split('.')[0]).toLowerCase().replace(/-oracle$/, ''),
     tunnel: ctx.config?.tunnel !== false,
     port: ctx.config?.port ?? 47870,
+    mcpUrl: ctx.config?.mcpUrl || process.env.ORACLE_MCP_URL,
     audit: (type, detail) => { void ctx.host?.audit?.write({ what: { type: `signal.${type}`, ...detail } }); },
+    onChange: (peer, kind) => {
+      // ourToken is what the peer presents to OUR /mcp: arra checks it (host.auth). theirToken we present to theirs.
+      if (kind === 'added') ctx.host?.auth?.registerPeerToken(peer.name, peer.ourToken, peer.expiresAt);
+      else ctx.host?.auth?.revokePeer(peer.name);
+      savePeers(ctx, door!.peerList());
+    },
   });
   return door;
 }
@@ -50,6 +65,46 @@ export function statusTool(ctx: HandlerContext) {
   return doorFor(ctx).status();
 }
 export const status = statusTool;
+
+/** Lifecycle init: bring back peers kept before a restart, drop expired ones, register the live tokens again. */
+export function init(ctx: HandlerContext) {
+  const kept = (ctx.host?.settings?.get('peers') as Peer[] | null) ?? [];
+  const peers = kept.filter(live);
+  doorFor(ctx).restore(peers);
+  for (const p of peers) ctx.host?.auth?.registerPeerToken(p.name, p.ourToken, p.expiresAt);
+  if (peers.length !== kept.length) savePeers(ctx, peers);
+  return { restored: peers.length, expired: kept.length - peers.length };
+}
+
+function peerFor(ctx: HandlerContext, name: string): Peer {
+  const peer = doorFor(ctx).peerList().find((p) => p.name === name);
+  if (!peer || !live(peer)) throw new Error(`not paired with "${name}" (or the pairing expired)`);
+  if (!peer.mcp) throw new Error(`"${name}" sent no MCP address when pairing; it must set config mcpUrl and pair again`);
+  return peer;
+}
+
+/** MCP oracle_peer_tools {peer}: what the peer offers us (interface tools only), named <peer>__<tool>. */
+export async function peerToolsTool(ctx: HandlerContext) {
+  try {
+    const peer = peerFor(ctx, String(ctx.body?.peer ?? ''));
+    const tools = await peerTools(peer.mcp!, peer.theirToken);
+    return { peer: peer.name, tools: tools.map((t) => ({ ...t, as: `${peer.name}__${t.name.replace(/^oracle_/, '')}` })) };
+  } catch (err) { return { ok: false, status: 400, error: (err as Error).message }; }
+}
+
+/** MCP oracle_peer_call {peer, tool, args}: call one tool on a paired oracle. Audited here and on their side. */
+export async function peerCallTool(ctx: HandlerContext) {
+  const b = ctx.body ?? {};
+  try {
+    const peer = peerFor(ctx, String(b.peer ?? ''));
+    let tool = String(b.tool ?? '');
+    if (tool.startsWith(`${peer.name}__`)) tool = `oracle_${tool.slice(peer.name.length + 2)}`;
+    const args = (b.args && typeof b.args === 'object' ? b.args : {}) as Record<string, unknown>;
+    const r = await peerCall(peer.mcp!, peer.theirToken, tool, args);
+    void ctx.host?.audit?.write({ what: { type: 'signal.peer.call', peer: peer.name, tool, ok: !r.isError } });
+    return { peer: peer.name, tool, ...r };
+  } catch (err) { return { ok: false, status: 400, error: (err as Error).message }; }
+}
 
 /** The loader calls destroy on unload: never leave cloudflared running. */
 export async function destroy() {
