@@ -17,7 +17,8 @@ Needs `cloudflared` on the machine that makes the code (`brew install cloudflare
 |---|---|
 | `oracle_pair {}` | opens the door and returns a code like `amber-river-stone-cloud-lamp-north@x7k.trycloudflare.com` (one use, 10 min) |
 | `oracle_pair {code, for}` | joins it; `for` = `15m` \| `1h` (default) \| `7d` \| `forever` |
-| `oracle_unpair {peer}` | forgets the peer and its token |
+| `oracle_unpair {peer}` | sends the peer a signed bye (so it drops us too), then forgets the peer and its token; `bye` = `sent` or why not |
+| `oracle_pair_bye {from, to, at, sig}` | implements `arra.bye/1`: a paired oracle's bye; ends the pairing here only when signed with that peer's token, meant for us, and under 5 minutes old |
 | `oracle_peer_tools {peer}` | what a paired oracle offers us over MCP (only interface tools), each named `<peer>__<tool>` |
 | `oracle_peer_call {peer, tool, args}` | calls one of them with plain MCP `tools/call`; `tool` = `oracle_search` or `neo__search` |
 | `oracle_fed_call {interface, args, peers?}` | the same call to every paired oracle that implements the interface; `arra.search/1` hits come back as one ranked list tagged by oracle, peers that are down or slow (120 s) listed under `skipped` |
@@ -34,9 +35,11 @@ Routes behind it: `POST /api/plugins/signal/pair`, `POST …/unpair`, `GET …/p
 - Each side sends its own `/mcp` URL inside the sealed hello (config `mcpUrl`, a tailnet name, never `localhost`).
 - The token the peer will present is registered with arra (`host.auth.registerPeerToken`, arra ≥ SDK 0.2.7).
   On arra's side that token sees only tools that implement an `arra.*` interface, search runs on shared tiers
-  only (principle, bible, religion), and every call is an audit row `peer:<name>`.
+  only (the tiers shared with every peer or with that peer by name), and every call is an audit row `peer:<name>`.
 - Peers are kept in plugin settings and come back after a restart (expired ones are dropped). `oracle_unpair`
-  revokes the token at once.
+  revokes the token at once, after a signed bye: HMAC-SHA256 of `arra.bye/1`, from, to and time, keyed with the token
+  this side presents to the peer, sent to the peer's `arra.bye/1` tool. The peer checks it with the same token and drops
+  the pairing too; a peer on an older arra-signal (no `arra.bye/1`) keeps it until it expires, and `bye` says so.
 
 ## Chat (arra.chat/1) as a Claude Code channel
 

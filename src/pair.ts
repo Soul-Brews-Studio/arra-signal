@@ -29,6 +29,9 @@ export class Door {
   readonly peers = new Map<string, Peer>();
   constructor(private opts: DoorOptions) {}
 
+  /** This oracle's name as peers know it. */
+  get name(): string { return this.opts.name; }
+
   peerList(): Peer[] { return [...this.peers.values()]; }
 
   status() {
@@ -122,11 +125,12 @@ export class Door {
     this.opts.onChange?.(stored, 'added');
   }
 
-  unpair(name: string): boolean {
+  /** End a pairing. `by`: we ended it, or the peer did (its signed bye). */
+  unpair(name: string, by: 'us' | 'peer' = 'us'): boolean {
     const peer = this.peers.get(name);
     if (!peer) return false;
     this.peers.delete(name);
-    this.opts.audit?.('pair.end', { peer: name });
+    this.opts.audit?.('pair.end', { peer: name, by });
     this.opts.onChange?.(peer, 'removed');
     return true;
   }

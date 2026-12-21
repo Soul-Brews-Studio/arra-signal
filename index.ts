@@ -7,6 +7,7 @@ import { peerCall, peerTools } from './src/mcp-client.ts';
 import { fanOut, mergeSearch, toolFor } from './src/fed.ts';
 import { Inbox } from './src/chat.ts';
 import { tailnet } from './src/tailnet.ts';
+import { checkBye, sendBye } from './src/bye.ts';
 
 export interface HandlerContext {
   source: string;
@@ -68,10 +69,25 @@ export async function pairTool(ctx: HandlerContext) {
   }
 }
 
-/** MCP oracle_unpair {peer} */
-export function unpairTool(ctx: HandlerContext) {
-  const peer = String(ctx.body?.peer ?? '');
-  return { unpaired: doorFor(ctx).unpair(peer), peer };
+/** MCP oracle_unpair {peer}: a signed bye first, so the peer drops us too (best effort: `bye` says how it went), then
+ * forget the peer and its token. */
+export async function unpairTool(ctx: HandlerContext) {
+  const name = String(ctx.body?.peer ?? '');
+  const d = doorFor(ctx), peer = d.peers.get(name);
+  const bye = peer && live(peer) ? await sendBye(peer, d.name) : undefined;
+  return { unpaired: d.unpair(name), peer: name, ...(bye ? { bye } : {}) };
+}
+
+/** MCP oracle_pair_bye (implements arra.bye/1): a paired oracle unpaired us. Drop it too, only when the bye is signed
+ * with its token, is for us and is fresh (src/bye.ts). No bye goes back. */
+export function byeTool(ctx: HandlerContext) {
+  const b = ctx.body ?? {};
+  const d = doorFor(ctx), from = String(b.from ?? '');
+  const why = checkBye(b, d.peers.get(from), d.name);
+  void ctx.host?.audit?.write({ what: { type: 'signal.pair.bye', peer: from, ok: !why, ...(why ? { why } : {}) } });
+  if (why) return { ok: false, status: 400, error: why };
+  d.unpair(from, 'peer');
+  return { dropped: true, peer: from };
 }
 
 /** MCP oracle_signal_status and GET /api/plugins/signal/status: is the door open, codes waiting, paired peers (no tokens). */
