@@ -87,7 +87,7 @@ test('init restores live peers from settings, registers their tokens, drops the 
     expect(await plugin.peerCallTool({ ...ctx, body: { peer: 'neo', tool: 'neo__search', args: { query: 'q' } } }))
       .toEqual({ peer: 'neo', tool: 'oracle_search', isError: false, text: 'hits for q' });
     expect(await plugin.peerCallTool({ ...ctx, body: { peer: 'old', tool: 'x' } })).toMatchObject({ ok: false, error: expect.stringContaining('not paired') });
-    expect(plugin.unpairTool({ ...ctx, body: { peer: 'neo' } })).toEqual({ unpaired: true, peer: 'neo' });
+    expect(await plugin.unpairTool({ ...ctx, body: { peer: 'neo' } })).toEqual({ unpaired: true, peer: 'neo', bye: 'not sent: neo offers no arra.bye/1 tool (an older arra-signal)' });
     expect(registered).toEqual(['neo:40', '-neo']);
     expect(store.get('peers')).toEqual([]);
   } finally { stub.stop(); await plugin.destroy(); }
